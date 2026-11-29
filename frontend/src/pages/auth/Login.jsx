@@ -22,13 +22,15 @@ export const Login = () => {
 
     try {
       const user = await login(email, password);
-      if (user.role === 'staff' && user.must_change_password) {
+      if (user?.role === 'staff' && user?.must_change_password) {
         navigate('/staff/change-password', { replace: true });
-      } else {
+      } else if (user?.role) {
         navigate(`/${user.role}/dashboard`);
+      } else {
+        setError('Unable to determine user role. Please try again.');
       }
     } catch (err) {
-      setError(err.message || 'Failed to login. Please check your credentials.');
+      setError(err?.message || 'Failed to login. Please check your credentials.');
     } finally {
       setIsSubmitting(false);
     }

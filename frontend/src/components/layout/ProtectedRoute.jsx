@@ -15,7 +15,8 @@ export const ProtectedRoute = ({ allowedRoles = [] }) => {
     return <Navigate to="/login" replace />;
   }
 
-  if (allowedRoles.length > 0 && !allowedRoles.includes(user.role)) {
+  const roles = Array.isArray(allowedRoles) ? allowedRoles : [];
+  if (roles.length > 0 && !roles.includes(user.role)) {
     // Redirect user to their respective dashboard if they try to access unauthorized route
     return <Navigate to={`/${user.role}/dashboard`} replace />;
   }

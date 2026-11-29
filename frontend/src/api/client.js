@@ -1,4 +1,5 @@
-const BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000/api/v1';
+const rawBaseUrl = (import.meta.env.VITE_API_URL || 'http://localhost:8000/api/v1').replace(/\/+$/, '');
+const BASE_URL = rawBaseUrl.endsWith('/api/v1') ? rawBaseUrl : `${rawBaseUrl}/api/v1`;
 
 export const apiClient = {
   async fetch(endpoint, options = {}) {
@@ -31,16 +32,21 @@ export const apiClient = {
       let errorMessage = 'An error occurred. Please try again.';
       try {
         const errorData = await response.json();
-        if (errorData.detail) {
+        if (errorData?.detail) {
           if (Array.isArray(errorData.detail)) {
             // Extract FastAPI validation error messages
-            errorMessage = errorData.detail.map(e => e.msg).join(', ');
+            const messages = errorData.detail
+              .map((e) => e?.msg || (typeof e === 'string' ? e : ''))
+              .filter(Boolean);
+            if (messages.length > 0) {
+              errorMessage = messages.join(', ');
+            }
           } else if (typeof errorData.detail === 'string') {
             errorMessage = errorData.detail;
           } else {
             errorMessage = JSON.stringify(errorData.detail);
           }
-        } else if (errorData.message) {
+        } else if (errorData?.message) {
           errorMessage = errorData.message;
         }
       } catch {
@@ -54,7 +60,7 @@ export const apiClient = {
       return null;
     }
 
-    return await response.json();
+    return await response.json().catch(() => null);
   },
 
   get(endpoint, options = {}) {

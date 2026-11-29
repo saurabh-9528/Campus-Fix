@@ -5,8 +5,19 @@ from core.config import settings
 
 app = FastAPI(title="CampusFix API")
 
-cors_origins = settings.cors_origins
-allow_credentials = "*" not in cors_origins
+DEFAULT_CORS_ORIGINS = [
+    "https://campus-fix-virid.vercel.app",
+    "http://localhost:5173",
+    "http://localhost:3000",
+]
+
+raw_origins = settings.cors_origins
+allow_credentials = "*" not in raw_origins
+cors_origins = (
+    ["*"]
+    if not allow_credentials
+    else list(dict.fromkeys([*raw_origins, *DEFAULT_CORS_ORIGINS]))
+)
 
 app.add_middleware(
     CORSMiddleware,

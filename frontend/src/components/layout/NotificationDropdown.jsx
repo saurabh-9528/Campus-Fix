@@ -75,7 +75,7 @@ export const NotificationDropdown = () => {
     setError(null);
     try {
       const data = await notificationApi.getNotifications(20);
-      setNotifications(data);
+      setNotifications(Array.isArray(data) ? data : []);
     } catch (err) {
       setError(err.message || 'Failed to load notifications.');
     } finally {

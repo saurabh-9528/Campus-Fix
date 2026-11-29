@@ -18,6 +18,18 @@ def test_cors_origins_parsing(monkeypatch):
     assert "http://127.0.0.1:8080" in origins
     assert len(origins) == 3
 
+def test_cors_origins_strips_trailing_slash(monkeypatch):
+    monkeypatch.setenv("SECRET_KEY", "test-secret")
+    monkeypatch.setenv("FRONTEND_URLS", "https://campus-fix-virid.vercel.app/, http://localhost:5173/")
+
+    from core.config import Settings
+
+    s = Settings(_env_file=None)
+    assert s.cors_origins == [
+        "https://campus-fix-virid.vercel.app",
+        "http://localhost:5173",
+    ]
+
 def test_secret_key_missing_raises_validation_error(monkeypatch):
     monkeypatch.delenv("SECRET_KEY", raising=False)
     
@@ -54,6 +66,7 @@ def test_default_local_cors_origins(monkeypatch):
 
     s = Settings(_env_file=None)
     for origin in [
+        "https://campus-fix-virid.vercel.app",
         "http://localhost:5173",
         "http://127.0.0.1:5173",
         "http://localhost:5174",
@@ -66,6 +79,7 @@ def test_default_local_cors_origins(monkeypatch):
 @pytest.mark.parametrize(
     "origin",
     [
+        "https://campus-fix-virid.vercel.app",
         "http://localhost:5173",
         "http://127.0.0.1:5173",
         "http://localhost:5174",
