@@ -1,6 +1,6 @@
 from collections import Counter
 from datetime import datetime, timedelta, timezone
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
 from typing import List, Literal, Optional
@@ -31,6 +31,7 @@ from schemas.user import (
 from api.deps import require_admin
 from core.security import get_password_hash
 from services.notification_service import create_notification
+from services.whatsapp_notifier import notify_complaint_recipients_whatsapp
 from models.notification import NotificationType
 from models.history import ComplaintHistory, HistoryAction
 from schemas.history import ComplaintHistoryResponse
@@ -406,6 +407,7 @@ def _notify_status_update(db: Session, complaint: Complaint, target_status: Comp
 @router.patch("/complaints/bulk/assign", response_model=AdminBulkComplaintUpdateResponse)
 def bulk_assign_complaints(
     payload: AdminBulkComplaintAssignRequest,
+    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
     current_admin: User = Depends(require_admin),
 ):
@@ -434,6 +436,23 @@ def bulk_assign_complaints(
         for complaint in updated:
             db.refresh(complaint)
             _notify_assignment(db, complaint, staff_user)
+            if staff_user is not None and staff_user.whatsapp_number:
+                background_tasks.add_task(
+                    notify_complaint_recipients_whatsapp,
+                    event="complaint.assigned",
+                    complaint_id=complaint.id,
+                    title=complaint.title,
+                    category=complaint.category,
+                    priority=complaint.priority,
+                    location=complaint.location,
+                    recipients=[
+                        {
+                            "role": "staff",
+                            "name": staff_user.full_name,
+                            "phone": staff_user.whatsapp_number,
+                        }
+                    ],
+                )
 
     return AdminBulkComplaintUpdateResponse(
         updated_count=len(updated),
@@ -487,6 +506,7 @@ def bulk_update_complaint_status(
 def assign_complaint(
     complaint_id: int,
     assignment: ComplaintAssignmentRequest,
+    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
     current_admin: User = Depends(require_admin)
 ):
@@ -510,6 +530,23 @@ def assign_complaint(
     db.commit()
     db.refresh(complaint)
     _notify_assignment(db, complaint, staff_user)
+    if staff_user is not None and staff_user.whatsapp_number:
+        background_tasks.add_task(
+            notify_complaint_recipients_whatsapp,
+            event="complaint.assigned",
+            complaint_id=complaint.id,
+            title=complaint.title,
+            category=complaint.category,
+            priority=complaint.priority,
+            location=complaint.location,
+            recipients=[
+                {
+                    "role": "staff",
+                    "name": staff_user.full_name,
+                    "phone": staff_user.whatsapp_number,
+                }
+            ],
+        )
     return complaint
 
 

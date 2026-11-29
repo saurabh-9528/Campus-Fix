@@ -27,6 +27,12 @@ class Settings(BaseSettings):
     S3_SECRET_ACCESS_KEY: Optional[str] = None
     S3_PREFIX: str = "complaints"
 
+    # Optional WhatsApp webhook notifications (no-op with warning when unconfigured)
+    FRONTEND_APP_URL: str = "https://campus-fix-virid.vercel.app"
+    WHATSAPP_WEBHOOK_URL: Optional[str] = None
+    WHATSAPP_WEBHOOK_SECRET: Optional[str] = None
+    WHATSAPP_WEBHOOK_TIMEOUT_SECONDS: float = 5.0
+
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
     @field_validator("DATABASE_URL", mode="before")

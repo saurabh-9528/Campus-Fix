@@ -1,16 +1,17 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
 from typing import List, Optional
 
 from db.database import get_db
-from models.user import User
+from models.user import RoleEnum, User
 from models.complaint import Complaint, ComplaintStatus, ComplaintCategory, ComplaintPriority
 from schemas.complaint import ComplaintCreate, ComplaintResponse
 from models.feedback import Feedback
 from schemas.feedback import FeedbackCreate, FeedbackResponse
 from api.deps import get_current_user, require_student
 from services.notification_service import create_notification, notify_admins
+from services.whatsapp_notifier import notify_complaint_recipients_whatsapp
 from models.notification import NotificationType
 from models.history import ComplaintHistory, HistoryAction
 from schemas.history import ComplaintHistoryResponse
@@ -20,6 +21,7 @@ router = APIRouter()
 @router.post("/", response_model=ComplaintResponse, status_code=status.HTTP_201_CREATED)
 def create_complaint(
     complaint_in: ComplaintCreate,
+    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
     current_user: User = Depends(require_student)
 ):
@@ -48,6 +50,53 @@ def create_complaint(
     
     notify_admins(db, "New Complaint Submitted", f"A new complaint '{db_complaint.title}' has been submitted.", NotificationType.complaint_submitted, db_complaint.id)
     create_notification(db, current_user.id, "Complaint Submitted", f"Your complaint '{db_complaint.title}' has been submitted successfully.", NotificationType.complaint_submitted, db_complaint.id)
+
+    admins = (
+        db.query(User)
+        .filter(
+            User.role == RoleEnum.admin,
+            User.is_active == True,
+            User.whatsapp_number.isnot(None),
+        )
+        .all()
+    )
+    recipients_by_id: dict[int, dict[str, Optional[str]]] = {}
+    for admin_user in admins:
+        if admin_user.whatsapp_number:
+            recipients_by_id[admin_user.id] = {
+                "role": "admin",
+                "name": admin_user.full_name,
+                "phone": admin_user.whatsapp_number,
+            }
+
+    if db_complaint.assigned_staff_id and db_complaint.assigned_staff_id not in recipients_by_id:
+        assigned_staff = (
+            db.query(User)
+            .filter(
+                User.id == db_complaint.assigned_staff_id,
+                User.is_active == True,
+                User.whatsapp_number.isnot(None),
+            )
+            .first()
+        )
+        if assigned_staff and assigned_staff.whatsapp_number:
+            recipients_by_id[assigned_staff.id] = {
+                "role": "staff",
+                "name": assigned_staff.full_name,
+                "phone": assigned_staff.whatsapp_number,
+            }
+
+    if recipients_by_id:
+        background_tasks.add_task(
+            notify_complaint_recipients_whatsapp,
+            event="complaint.created",
+            complaint_id=db_complaint.id,
+            title=db_complaint.title,
+            category=db_complaint.category,
+            priority=db_complaint.priority,
+            location=db_complaint.location,
+            recipients=list(recipients_by_id.values()),
+        )
     
     return db_complaint
 

@@ -42,6 +42,7 @@ class UserResponse(UserBase):
     employee_id: str | None = None
     student_id: str | None = None
     department: str | None = None
+    whatsapp_number: str | None = None
     account_status: str = "active"
     must_change_password: bool = False
     created_at: datetime
@@ -52,6 +53,12 @@ class UserResponse(UserBase):
 
 class UserUpdate(BaseModel):
     full_name: NonEmptyStr | None = None
+    whatsapp_number: Optional[str] = None
+
+    @field_validator('whatsapp_number')
+    @classmethod
+    def validate_whatsapp_number(cls, v: Optional[str]) -> Optional[str]:
+        return _normalize_whatsapp_number(v)
 
 class PasswordChange(BaseModel):
     current_password: str
@@ -65,6 +72,17 @@ class PasswordChange(BaseModel):
         if len(v) > 100:
             raise ValueError('Password must be at most 100 characters')
         return v
+
+
+def _normalize_whatsapp_number(v: Optional[str]) -> Optional[str]:
+    if v is None:
+        return None
+    cleaned = v.strip()
+    if not cleaned:
+        return None
+    if len(cleaned) > 32:
+        raise ValueError('WhatsApp number must be at most 32 characters')
+    return cleaned
 
 
 def _validate_admin_password(v: str) -> str:
