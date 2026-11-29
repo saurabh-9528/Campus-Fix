@@ -120,9 +120,11 @@ export const StaffList = () => {
   const handleCreated = (result, _userType, meta) => {
     setActionError(null);
     if (meta?.bulk) {
-      setActionSuccess(`Created ${result.created_count} staff account(s).`);
+      const count = result?.created_count ?? 0;
+      setActionSuccess(`Created ${count} staff account(s).`);
     } else {
-      setActionSuccess(`Created staff account for ${result.full_name}.`);
+      const name = result?.full_name || 'the staff member';
+      setActionSuccess(`Created staff account for ${name}.`);
     }
     fetchStaff();
   };

@@ -115,12 +115,13 @@ const validateSingleForm = (form, userType) => {
 };
 
 const validateCsvRecords = (records, userType, existingUsers) => {
+  const safeExisting = Array.isArray(existingUsers) ? existingUsers : [];
   const existingEmails = new Set(
-    (existingUsers || []).map((user) => String(user.email || '').trim().toLowerCase())
+    safeExisting.map((user) => String(user?.email || '').trim().toLowerCase())
   );
   const existingIds = new Set(
-    (existingUsers || [])
-      .map((user) => user.employee_id || user.student_id || '')
+    safeExisting
+      .map((user) => user?.employee_id || user?.student_id || '')
       .filter(Boolean)
       .map((value) => String(value).trim().toLowerCase())
   );
@@ -222,23 +223,28 @@ const validateCsvRecords = (records, userType, existingUsers) => {
 };
 
 const buildPayload = (values, userType) => {
+  const full_name = String(values.full_name || '').trim();
+  const email = String(values.email || '').trim().toLowerCase();
+  const department = String(values.department || '').trim();
+
   if (userType === 'staff') {
     return {
-      full_name: values.full_name,
-      email: values.email,
+      full_name,
+      email,
       password: values.password,
-      employee_id: values.employee_id,
-      department: values.department,
+      employee_id: String(values.employee_id || '').trim(),
+      department,
       account_status: values.account_status,
     };
   }
 
+  const student_id = String(values.student_id || '').trim();
   return {
-    full_name: values.full_name,
-    email: values.email,
+    full_name,
+    email,
     password: values.password,
-    student_id: values.student_id || null,
-    department: values.department || null,
+    student_id: student_id || null,
+    department: department || null,
   };
 };
 

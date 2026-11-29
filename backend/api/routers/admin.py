@@ -791,6 +791,7 @@ def create_student_account(
     _commit_or_conflict(db, "A user with this email or student ID already exists")
     db.refresh(student)
     student.total_complaints = 0
+    student.invalid_complaint_count = 0
     return student
 
 @router.post("/students/bulk", response_model=AdminBulkCreateResponse, status_code=status.HTTP_201_CREATED)

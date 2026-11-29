@@ -43,7 +43,7 @@ export const StudentList = () => {
       setLoading(true);
       setError(null);
       const data = await adminApi.getStudents();
-      setStudents(data || []);
+      setStudents(Array.isArray(data) ? data : []);
     } catch (err) {
       setError(err.message || 'Failed to load students');
     } finally {
@@ -102,9 +102,11 @@ export const StudentList = () => {
   const handleCreated = (result, _userType, meta) => {
     setActionError(null);
     if (meta?.bulk) {
-      setActionSuccess(`Created ${result.created_count} student account(s).`);
+      const count = result?.created_count ?? 0;
+      setActionSuccess(`Created ${count} student account(s).`);
     } else {
-      setActionSuccess(`Created the student account for ${result.full_name}.`);
+      const name = result?.full_name || 'the student';
+      setActionSuccess(`Created the student account for ${name}.`);
     }
     fetchStudents();
   };

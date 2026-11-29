@@ -46,7 +46,7 @@ export const apiClient = {
           } else {
             errorMessage = JSON.stringify(errorData.detail);
           }
-        } else if (errorData?.message) {
+        } else if (typeof errorData?.message === 'string' && errorData.message) {
           errorMessage = errorData.message;
         }
       } catch {

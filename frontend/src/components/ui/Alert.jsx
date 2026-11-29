@@ -34,7 +34,13 @@ export const Alert = ({ type = 'info', message, className = '' }) => {
   return (
     <div className={`rounded-md border p-4 flex items-start space-x-3 ${style.bg} ${style.border} ${style.text} ${className}`}>
       {style.icon}
-      <div className="text-sm font-medium">{message ?? ''}</div>
+      <div className="text-sm font-medium">
+        {typeof message === 'string' || React.isValidElement(message)
+          ? message
+          : message == null
+            ? ''
+            : String(message)}
+      </div>
     </div>
   );
 };

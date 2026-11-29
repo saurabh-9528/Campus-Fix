@@ -66,9 +66,9 @@ export const AdminDashboard = () => {
         adminApi.getAnalytics(),
         adminApi.getStaff(false, false).catch(() => []),
       ]);
-      setAllComplaints(complaintsData || []);
+      setAllComplaints(Array.isArray(complaintsData) ? complaintsData : []);
       setAnalytics(analyticsData);
-      setStaffList(activeStaffData || []);
+      setStaffList(Array.isArray(activeStaffData) ? activeStaffData : []);
     } catch (err) {
       setError(err.message || 'Failed to load dashboard data');
     } finally {
@@ -155,9 +155,11 @@ export const AdminDashboard = () => {
     setActionError(null);
     const label = userType === 'staff' ? 'staff' : 'student';
     if (meta?.bulk) {
-      setActionSuccess(`Created ${result.created_count} ${label} account(s).`);
+      const count = result?.created_count ?? 0;
+      setActionSuccess(`Created ${count} ${label} account(s).`);
     } else {
-      setActionSuccess(`Created ${label} account for ${result.full_name}.`);
+      const name = result?.full_name || `new ${label}`;
+      setActionSuccess(`Created ${label} account for ${name}.`);
     }
     loadDashboard({ silent: true });
   };
