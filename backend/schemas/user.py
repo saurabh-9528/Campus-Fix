@@ -61,7 +61,7 @@ class UserUpdate(BaseModel):
         return _normalize_whatsapp_number(v)
 
 class PasswordChange(BaseModel):
-    current_password: str
+    current_password: Optional[str] = None
     new_password: str
 
     @field_validator('new_password')

@@ -15,7 +15,6 @@ export const StaffChangePassword = () => {
   const roleLabel = role === 'student' ? 'Student' : 'Staff';
   const dashboardPath = `/${role}/dashboard`;
 
-  const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [error, setError] = useState(null);
@@ -25,23 +24,26 @@ export const StaffChangePassword = () => {
     e.preventDefault();
     setError(null);
 
+    if (!newPassword.trim()) {
+      setError('New password must not be empty or whitespace only.');
+      return;
+    }
     if (newPassword.length < 8) {
       setError('New password must be at least 8 characters.');
+      return;
+    }
+    if (newPassword.length > 100) {
+      setError('New password must be at most 100 characters.');
       return;
     }
     if (newPassword !== confirmPassword) {
       setError('New passwords do not match.');
       return;
     }
-    if (newPassword === currentPassword) {
-      setError('New password must be different from your temporary password.');
-      return;
-    }
 
     setIsSubmitting(true);
     try {
       await changePassword({
-        current_password: currentPassword,
         new_password: newPassword,
       });
       navigate(dashboardPath, { replace: true });
@@ -74,16 +76,6 @@ export const StaffChangePassword = () => {
           <CardContent className="pt-6">
             <form className="space-y-5" onSubmit={handleSubmit}>
               {error && <Alert type="error" message={error} />}
-
-              <Input
-                label="Temporary Password"
-                id="current_password"
-                type="password"
-                autoComplete="current-password"
-                required
-                value={currentPassword}
-                onChange={(e) => setCurrentPassword(e.target.value)}
-              />
 
               <Input
                 label="New Password"

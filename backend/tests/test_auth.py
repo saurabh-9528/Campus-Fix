@@ -168,3 +168,88 @@ def test_login_email_case_and_whitespace_normalization():
     )
     assert inactive_res.status_code == 403
     assert inactive_res.json()["detail"] == "Inactive user"
+
+
+def test_forced_password_change_without_current_password_and_security_guards():
+    # 4. Unauthenticated users cannot change passwords
+    unauth_res = client.post(
+        "/api/v1/auth/change-password",
+        json={"new_password": "SomeNewPassword123"},
+    )
+    assert unauth_res.status_code == 401
+
+    # 2. Normal user (must_change_password=False) cannot change password with wrong or missing current_password
+    normal_login = client.post(
+        "/api/v1/auth/login",
+        json={"email": "test@example.com", "password": "password123"},
+    )
+    normal_headers = {"Authorization": f"Bearer {normal_login.json()['access_token']}"}
+    assert (
+        client.post(
+            "/api/v1/auth/change-password",
+            headers=normal_headers,
+            json={"current_password": "wrongpassword", "new_password": "NewPassword123"},
+        ).status_code
+        == 400
+    )
+    assert (
+        client.post(
+            "/api/v1/auth/change-password",
+            headers=normal_headers,
+            json={"new_password": "NewPassword123"},
+        ).status_code
+        == 400
+    )
+
+    # Create a forced-change student user
+    db = TestingSessionLocal()
+    try:
+        forced_user = User(
+            full_name="Forced User",
+            email="forced.user@example.com",
+            password_hash=get_password_hash("TempResetPass123!"),
+            role=RoleEnum.student,
+            is_active=True,
+            account_status="active",
+            must_change_password=True,
+        )
+        db.add(forced_user)
+        db.commit()
+    finally:
+        db.close()
+
+    forced_login = client.post(
+        "/api/v1/auth/login",
+        json={"email": "forced.user@example.com", "password": "TempResetPass123!"},
+    )
+    assert forced_login.status_code == 200
+    assert forced_login.json()["must_change_password"] is True
+    forced_headers = {"Authorization": f"Bearer {forced_login.json()['access_token']}"}
+
+    # Cannot reuse temporary password even without current_password
+    reuse_res = client.post(
+        "/api/v1/auth/change-password",
+        headers=forced_headers,
+        json={"new_password": "TempResetPass123!"},
+    )
+    assert reuse_res.status_code == 400
+
+    # 1. Forced-change user can change password without supplying current_password
+    change_res = client.post(
+        "/api/v1/auth/change-password",
+        headers=forced_headers,
+        json={"new_password": "UserChosenPass123!"},
+    )
+    assert change_res.status_code == 200
+
+    # 3. Successful forced change clears must_change_password
+    me_res = client.get("/api/v1/auth/me", headers=forced_headers)
+    assert me_res.status_code == 200
+    assert me_res.json()["must_change_password"] is False
+
+    relogin_res = client.post(
+        "/api/v1/auth/login",
+        json={"email": "forced.user@example.com", "password": "UserChosenPass123!"},
+    )
+    assert relogin_res.status_code == 200
+    assert relogin_res.json()["must_change_password"] is False
