@@ -4,6 +4,8 @@ import {
   AlertTriangle,
   Check,
   Copy,
+  Eye,
+  EyeOff,
   History,
   KeyRound,
   ShieldCheck,
@@ -20,6 +22,8 @@ export const ResetPasswordModal = ({ user, initialTab = 'reset', onClose, onSucc
   const [mode, setMode] = useState('generate');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [showNewPassword, setShowNewPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [mustChangePassword, setMustChangePassword] = useState(true);
   const [reason, setReason] = useState('');
 
@@ -27,7 +31,8 @@ export const ResetPasswordModal = ({ user, initialTab = 'reset', onClose, onSucc
   const [error, setError] = useState(null);
   const [successMessage, setSuccessMessage] = useState(null);
   const [generatedPassword, setGeneratedPassword] = useState(null);
-  const [copied, setCopied] = useState(false);
+  const [showGeneratedPassword, setShowGeneratedPassword] = useState(false);
+  const [copiedField, setCopiedField] = useState(null);
 
   const [history, setHistory] = useState([]);
   const [historyLoading, setHistoryLoading] = useState(false);
@@ -36,8 +41,11 @@ export const ResetPasswordModal = ({ user, initialTab = 'reset', onClose, onSucc
   const handleClose = useCallback(() => {
     setNewPassword('');
     setConfirmPassword('');
+    setShowNewPassword(false);
+    setShowConfirmPassword(false);
     setGeneratedPassword(null);
-    setCopied(false);
+    setShowGeneratedPassword(false);
+    setCopiedField(null);
     onClose();
   }, [onClose]);
 
@@ -45,7 +53,11 @@ export const ResetPasswordModal = ({ user, initialTab = 'reset', onClose, onSucc
     return () => {
       setNewPassword('');
       setConfirmPassword('');
+      setShowNewPassword(false);
+      setShowConfirmPassword(false);
       setGeneratedPassword(null);
+      setShowGeneratedPassword(false);
+      setCopiedField(null);
     };
   }, []);
 
@@ -88,7 +100,8 @@ export const ResetPasswordModal = ({ user, initialTab = 'reset', onClose, onSucc
     setError(null);
     setSuccessMessage(null);
     setGeneratedPassword(null);
-    setCopied(false);
+    setShowGeneratedPassword(false);
+    setCopiedField(null);
 
     if (mode === 'manual') {
       if (!newPassword || !newPassword.trim()) {
@@ -127,9 +140,12 @@ export const ResetPasswordModal = ({ user, initialTab = 'reset', onClose, onSucc
       const result = await adminApi.resetUserPassword(user.id, payload);
       setNewPassword('');
       setConfirmPassword('');
+      setShowNewPassword(false);
+      setShowConfirmPassword(false);
 
       if (result?.temporary_password) {
         setGeneratedPassword(result.temporary_password);
+        setShowGeneratedPassword(false);
         setSuccessMessage('Temporary password generated. Copy and share it securely.');
       } else {
         setSuccessMessage(`Password updated for ${user.full_name}.`);
@@ -147,12 +163,12 @@ export const ResetPasswordModal = ({ user, initialTab = 'reset', onClose, onSucc
     }
   };
 
-  const handleCopy = async () => {
-    if (!generatedPassword || !navigator.clipboard) return;
+  const handleCopy = async (value, field) => {
+    if (!value || !navigator.clipboard) return;
     try {
-      await navigator.clipboard.writeText(generatedPassword);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      await navigator.clipboard.writeText(value);
+      setCopiedField(field);
+      setTimeout(() => setCopiedField((prev) => (prev === field ? null : prev)), 2000);
     } catch {
       setError('Unable to copy to clipboard. Please copy manually.');
     }
@@ -241,29 +257,54 @@ export const ResetPasswordModal = ({ user, initialTab = 'reset', onClose, onSucc
                       and will be cleared when you close this dialog.
                     </p>
                   </div>
-                  <div className="flex items-center justify-between gap-2 rounded-lg border border-amber-200 bg-white px-3 py-2">
-                    <code className="text-sm font-bold tracking-wide text-slate-900 select-all break-all">
-                      {generatedPassword}
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-white px-3 py-2">
+                    <code className="text-sm font-bold tracking-wide text-slate-900 select-all break-all min-w-0 flex-1">
+                      {showGeneratedPassword
+                        ? generatedPassword
+                        : '•'.repeat(Math.min(generatedPassword.length, 16))}
                     </code>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="secondary"
-                      onClick={handleCopy}
-                      className="shrink-0 h-8 px-2.5 text-xs"
-                    >
-                      {copied ? (
-                        <>
-                          <Check className="mr-1 h-3.5 w-3.5 text-emerald-600" />
-                          Copied
-                        </>
-                      ) : (
-                        <>
-                          <Copy className="mr-1 h-3.5 w-3.5" />
-                          Copy
-                        </>
-                      )}
-                    </Button>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => setShowGeneratedPassword((prev) => !prev)}
+                        className="h-8 px-2.5 text-xs"
+                        aria-label={
+                          showGeneratedPassword
+                            ? 'Hide temporary password'
+                            : 'Show temporary password'
+                        }
+                        aria-pressed={showGeneratedPassword}
+                        title={showGeneratedPassword ? 'Hide password' : 'Show password'}
+                      >
+                        {showGeneratedPassword ? (
+                          <EyeOff className="h-3.5 w-3.5" />
+                        ) : (
+                          <Eye className="h-3.5 w-3.5" />
+                        )}
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => handleCopy(generatedPassword, 'generated')}
+                        className="h-8 px-2.5 text-xs"
+                        aria-label="Copy generated temporary password"
+                      >
+                        {copiedField === 'generated' ? (
+                          <>
+                            <Check className="mr-1 h-3.5 w-3.5 text-emerald-600" />
+                            Copied
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="mr-1 h-3.5 w-3.5" />
+                            Copy
+                          </>
+                        )}
+                      </Button>
+                    </div>
                   </div>
                 </div>
               )}
@@ -278,6 +319,11 @@ export const ResetPasswordModal = ({ user, initialTab = 'reset', onClose, onSucc
                     type="button"
                     onClick={() => {
                       setMode('generate');
+                      setNewPassword('');
+                      setConfirmPassword('');
+                      setShowNewPassword(false);
+                      setShowConfirmPassword(false);
+                      setCopiedField(null);
                       setError(null);
                     }}
                     className={`rounded-lg px-3 py-2 text-xs font-semibold transition-all ${
@@ -292,6 +338,9 @@ export const ResetPasswordModal = ({ user, initialTab = 'reset', onClose, onSucc
                     type="button"
                     onClick={() => {
                       setMode('manual');
+                      setShowNewPassword(false);
+                      setShowConfirmPassword(false);
+                      setCopiedField(null);
                       setError(null);
                     }}
                     className={`rounded-lg px-3 py-2 text-xs font-semibold transition-all ${
@@ -312,26 +361,107 @@ export const ResetPasswordModal = ({ user, initialTab = 'reset', onClose, onSucc
                 </div>
               ) : (
                 <div className="space-y-3">
-                  <Input
-                    label="New Password"
-                    id="admin_reset_new_password"
-                    type="password"
-                    autoComplete="new-password"
-                    required
-                    value={newPassword}
-                    onChange={(e) => setNewPassword(e.target.value)}
-                    placeholder="Minimum 8 characters"
-                  />
-                  <Input
-                    label="Confirm New Password"
-                    id="admin_reset_confirm_password"
-                    type="password"
-                    autoComplete="new-password"
-                    required
-                    value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
-                    placeholder="Re-enter new password"
-                  />
+                  <div>
+                    <label
+                      htmlFor="admin_reset_new_password"
+                      className="block text-sm font-medium text-gray-700 mb-1"
+                    >
+                      New Password
+                    </label>
+                    <div className="flex items-center gap-2">
+                      <div className="relative flex-1 min-w-0">
+                        <Input
+                          id="admin_reset_new_password"
+                          type={showNewPassword ? 'text' : 'password'}
+                          autoComplete="new-password"
+                          required
+                          value={newPassword}
+                          onChange={(e) => setNewPassword(e.target.value)}
+                          placeholder="Minimum 8 characters"
+                          className="pr-10"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowNewPassword((prev) => !prev)}
+                          className="absolute inset-y-0 right-0 flex items-center px-3 text-slate-400 hover:text-slate-700 focus-visible:outline-none focus-visible:text-emerald-700"
+                          aria-label={showNewPassword ? 'Hide password' : 'Show password'}
+                          aria-pressed={showNewPassword}
+                          title={showNewPassword ? 'Hide password' : 'Show password'}
+                        >
+                          {showNewPassword ? (
+                            <EyeOff className="h-4 w-4" />
+                          ) : (
+                            <Eye className="h-4 w-4" />
+                          )}
+                        </button>
+                      </div>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="secondary"
+                        disabled={!newPassword}
+                        onClick={() => handleCopy(newPassword, 'manual')}
+                        className="h-10 shrink-0 px-3 text-xs"
+                        aria-label="Copy password"
+                        title="Copy password"
+                      >
+                        {copiedField === 'manual' ? (
+                          <>
+                            <Check className="mr-1 h-3.5 w-3.5 text-emerald-600" />
+                            Copied
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="mr-1 h-3.5 w-3.5" />
+                            Copy
+                          </>
+                        )}
+                      </Button>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="admin_reset_confirm_password"
+                      className="block text-sm font-medium text-gray-700 mb-1"
+                    >
+                      Confirm New Password
+                    </label>
+                    <div className="relative">
+                      <Input
+                        id="admin_reset_confirm_password"
+                        type={showConfirmPassword ? 'text' : 'password'}
+                        autoComplete="new-password"
+                        required
+                        value={confirmPassword}
+                        onChange={(e) => setConfirmPassword(e.target.value)}
+                        placeholder="Re-enter new password"
+                        className="pr-10"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowConfirmPassword((prev) => !prev)}
+                        className="absolute inset-y-0 right-0 flex items-center px-3 text-slate-400 hover:text-slate-700 focus-visible:outline-none focus-visible:text-emerald-700"
+                        aria-label={
+                          showConfirmPassword
+                            ? 'Hide confirm password'
+                            : 'Show confirm password'
+                        }
+                        aria-pressed={showConfirmPassword}
+                        title={
+                          showConfirmPassword
+                            ? 'Hide confirm password'
+                            : 'Show confirm password'
+                        }
+                      >
+                        {showConfirmPassword ? (
+                          <EyeOff className="h-4 w-4" />
+                        ) : (
+                          <Eye className="h-4 w-4" />
+                        )}
+                      </button>
+                    </div>
+                  </div>
                 </div>
               )}
 
