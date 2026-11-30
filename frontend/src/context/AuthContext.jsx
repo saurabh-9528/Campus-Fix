@@ -1,5 +1,10 @@
 import { createContext, useContext, useState, useEffect } from 'react';
 import { apiClient } from '../api/client';
+import {
+  invalidatePushTokenSync,
+  syncPushTokenForUser,
+  unregisterPushTokenOnLogout,
+} from '../lib/firebase';
 
 const AuthContext = createContext();
 
@@ -15,6 +20,7 @@ export const AuthProvider = ({ children }) => {
           const userData = await apiClient.get('/auth/me');
           if (userData && typeof userData === 'object') {
             setUser(userData);
+            void syncPushTokenForUser(userData);
           } else {
             localStorage.removeItem('token');
           }
@@ -29,6 +35,7 @@ export const AuthProvider = ({ children }) => {
     initAuth();
 
     const handleUnauthorized = () => {
+      invalidatePushTokenSync();
       localStorage.removeItem('token');
       setUser(null);
     };
@@ -55,6 +62,7 @@ export const AuthProvider = ({ children }) => {
       must_change_password: Boolean(data.must_change_password ?? userData.must_change_password),
     };
     setUser(mergedUser);
+    void syncPushTokenForUser(mergedUser);
     return mergedUser;
   };
 
@@ -71,9 +79,13 @@ export const AuthProvider = ({ children }) => {
     return res;
   };
 
-  const logout = () => {
-    localStorage.removeItem('token');
-    setUser(null);
+  const logout = async () => {
+    try {
+      await unregisterPushTokenOnLogout();
+    } finally {
+      localStorage.removeItem('token');
+      setUser(null);
+    }
   };
 
   return (

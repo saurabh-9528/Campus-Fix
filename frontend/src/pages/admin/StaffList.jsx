@@ -6,6 +6,7 @@ import { Button } from '../../components/ui/Button';
 import { Spinner } from '../../components/ui/Spinner';
 import { Alert } from '../../components/ui/Alert';
 import { UserFormModal } from '../../components/admin/UserFormModal';
+import { ResetPasswordModal } from '../../components/admin/ResetPasswordModal';
 import { downloadCsv } from '../../utils/csv';
 import { getInitials } from '../../utils/analytics';
 import {
@@ -16,6 +17,7 @@ import {
   Download,
   FilterX,
   IdCard,
+  KeyRound,
   Mail,
   Search,
   Upload,
@@ -43,6 +45,7 @@ export const StaffList = () => {
   const [actionSuccess, setActionSuccess] = useState(null);
   const [updatingId, setUpdatingId] = useState(null);
   const [modal, setModal] = useState(null);
+  const [resetTarget, setResetTarget] = useState(null);
 
   // Filters
   const [searchQuery, setSearchQuery] = useState('');
@@ -508,6 +511,16 @@ export const StaffList = () => {
                               Tasks
                             </Button>
                           </Link>
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            disabled={updatingId !== null}
+                            onClick={() => setResetTarget({ ...member, role: 'staff' })}
+                            title="Reset password or view reset history"
+                          >
+                            <KeyRound className="mr-1 h-3.5 w-3.5" />
+                            Reset Password
+                          </Button>
                           {statusKey === 'pending_activation' ? (
                             <Button
                               size="sm"
@@ -598,7 +611,16 @@ export const StaffList = () => {
                     <span className="font-medium text-gray-700">{activeCount} active tasks</span>
                   </div>
 
-                  <div className="flex items-center justify-end gap-2">
+                  <div className="flex flex-wrap items-center justify-end gap-2">
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      disabled={updatingId !== null}
+                      onClick={() => setResetTarget({ ...member, role: 'staff' })}
+                    >
+                      <KeyRound className="mr-1 h-3.5 w-3.5" />
+                      Reset Password
+                    </Button>
                     {statusKey === 'pending_activation' ? (
                       <Button
                         size="sm"
@@ -645,6 +667,17 @@ export const StaffList = () => {
           existingUsers={staff}
           onClose={() => setModal(null)}
           onCreated={handleCreated}
+        />
+      )}
+
+      {resetTarget && (
+        <ResetPasswordModal
+          user={resetTarget}
+          onClose={() => setResetTarget(null)}
+          onSuccess={() => {
+            setActionError(null);
+            setActionSuccess(`Password reset completed for ${resetTarget.full_name}.`);
+          }}
         />
       )}
     </div>

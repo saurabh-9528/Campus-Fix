@@ -1,13 +1,14 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 from typing import List, Optional
 
 from db.database import get_db
-from models.user import User
+from models.user import User, RoleEnum
 from models.complaint import Complaint, ComplaintStatus, ComplaintCategory, ComplaintPriority
 from schemas.complaint import ComplaintResponse, StaffStatusUpdateRequest
 from api.deps import require_staff
 from services.notification_service import create_notification, notify_admins
+from services.fcm_service import dispatch_push_notification
 from models.notification import NotificationType
 from models.history import ComplaintHistory, HistoryAction
 from schemas.history import ComplaintHistoryResponse
@@ -56,6 +57,7 @@ def get_staff_complaint_details(
 def update_complaint_status(
     complaint_id: int,
     update_req: StaffStatusUpdateRequest,
+    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
     current_staff: User = Depends(require_staff)
 ):
@@ -131,6 +133,28 @@ def update_complaint_status(
     elif target_status == ComplaintStatus.invalid:
         create_notification(db, complaint.student_id, "Complaint Marked Invalid / Not Found", f"Your complaint '{complaint.title}' was marked Invalid / Not Found. Reason: {complaint.resolution_note}", NotificationType.complaint_closed, complaint.id)
         notify_admins(db, "Complaint Marked Invalid", f"The complaint '{complaint.title}' was marked Invalid / Not Found by staff.", NotificationType.complaint_closed, complaint.id)
+
+    push_recipient_ids = [complaint.student_id]
+    if target_status in (ComplaintStatus.resolved, ComplaintStatus.invalid):
+        active_admin_ids = [
+            row[0]
+            for row in db.query(User.id)
+            .filter(
+                User.role == RoleEnum.admin,
+                User.is_active == True,
+                User.account_status == "active",
+            )
+            .all()
+        ]
+        push_recipient_ids.extend(active_admin_ids)
+
+    background_tasks.add_task(
+        dispatch_push_notification,
+        user_ids=list(dict.fromkeys(push_recipient_ids)),
+        complaint_id=complaint.id,
+        event_type="complaint_status_changed",
+        status=target_status.value,
+    )
 
     return complaint
 

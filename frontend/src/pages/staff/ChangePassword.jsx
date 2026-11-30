@@ -8,8 +8,12 @@ import { Alert } from '../../components/ui/Alert';
 import { Key, LogOut } from 'lucide-react';
 
 export const StaffChangePassword = () => {
-  const { changePassword, logout } = useAuth();
+  const { user, changePassword, logout } = useAuth();
   const navigate = useNavigate();
+
+  const role = user?.role === 'student' ? 'student' : 'staff';
+  const roleLabel = role === 'student' ? 'Student' : 'Staff';
+  const dashboardPath = `/${role}/dashboard`;
 
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -40,7 +44,7 @@ export const StaffChangePassword = () => {
         current_password: currentPassword,
         new_password: newPassword,
       });
-      navigate('/staff/dashboard', { replace: true });
+      navigate(dashboardPath, { replace: true });
     } catch (err) {
       setError(err.message || 'Failed to update password.');
     } finally {
@@ -62,7 +66,7 @@ export const StaffChangePassword = () => {
           </div>
           <h2 className="text-2xl font-bold text-gray-900">Set Your New Password</h2>
           <p className="mt-2 text-sm text-gray-600">
-            You must change your temporary password before accessing the Staff dashboard.
+            You must change your temporary password before accessing the {roleLabel} dashboard.
           </p>
         </div>
 

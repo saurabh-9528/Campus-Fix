@@ -15,5 +15,21 @@ export const notificationApi = {
   
   markAllAsRead: async () => {
     return await apiClient.patch('/notifications/read-all');
+  },
+
+  registerFcmToken: async ({ token, device_info }, options = {}) => {
+    return await apiClient.post(
+      '/notifications/fcm-tokens',
+      { token, device_info },
+      options
+    );
+  },
+
+  unregisterFcmToken: async ({ token }, options = {}) => {
+    return await apiClient.post(
+      '/notifications/fcm-tokens/unregister',
+      { token },
+      options
+    );
   }
 };

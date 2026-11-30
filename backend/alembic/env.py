@@ -22,6 +22,8 @@ from models.feedback import Feedback
 from models.notification import Notification
 from models.history import ComplaintHistory
 from models.uploaded_file import UploadedFile
+from models.fcm_token import FCMToken
+from models.password_reset_audit import PasswordResetAudit
 import os
 
 target_metadata = Base.metadata

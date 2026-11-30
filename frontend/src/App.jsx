@@ -35,9 +35,11 @@ function App() {
           <Route path="/" element={<Navigate to="/login" replace />} />
           <Route path="/login" element={<Login />} />
 
-          {/* Mandatory First-Login Staff Password Change */}
-          <Route element={<ProtectedRoute allowedRoles={['staff']} />}>
+          {/* Mandatory First-Login / Forced Password Change */}
+          <Route element={<ProtectedRoute allowedRoles={['staff', 'student']} />}>
+            <Route path="/change-password" element={<StaffChangePassword />} />
             <Route path="/staff/change-password" element={<StaffChangePassword />} />
+            <Route path="/student/change-password" element={<StaffChangePassword />} />
           </Route>
 
           {/* Protected Routes inside AppLayout */}

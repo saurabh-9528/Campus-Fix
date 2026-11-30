@@ -30,22 +30,28 @@ def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Inactive user")
     return user
 
+def require_password_changed(current_user: User = Depends(get_current_user)) -> User:
+    if (
+        current_user.role.value in ("student", "staff")
+        and current_user.must_change_password
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"Password change required before accessing {current_user.role.value} resources",
+        )
+    return current_user
+
 def require_admin(current_user: User = Depends(get_current_user)) -> User:
     if current_user.role.value != "admin":
         raise HTTPException(status_code=403, detail="Not enough permissions")
     return current_user
 
-def require_staff(current_user: User = Depends(get_current_user)) -> User:
+def require_staff(current_user: User = Depends(require_password_changed)) -> User:
     if current_user.role.value != "staff":
         raise HTTPException(status_code=403, detail="Not enough permissions")
-    if current_user.must_change_password:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Password change required before accessing staff resources"
-        )
     return current_user
 
-def require_student(current_user: User = Depends(get_current_user)) -> User:
+def require_student(current_user: User = Depends(require_password_changed)) -> User:
     if current_user.role.value != "student":
         raise HTTPException(status_code=403, detail="Not enough permissions. Must be a student.")
     return current_user

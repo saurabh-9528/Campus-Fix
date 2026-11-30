@@ -5,8 +5,14 @@ from typing import List
 from db.database import get_db
 from models.user import User
 from schemas.notification import NotificationResponse
+from schemas.fcm_token import (
+    FCMTokenRegisterRequest,
+    FCMTokenStatusResponse,
+    FCMTokenUnregisterRequest,
+)
 from services.notification_service import mark_as_read, mark_all_as_read, get_unread_count
-from api.deps import get_current_user
+from services.fcm_token_service import register_fcm_token, unregister_fcm_token
+from api.deps import require_password_changed
 from models.notification import Notification
 
 router = APIRouter()
@@ -16,7 +22,7 @@ def get_notifications(
     skip: int = 0,
     limit: int = 20,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(require_password_changed)
 ):
     notifications = db.query(Notification).filter(
         Notification.user_id == current_user.id
@@ -27,7 +33,7 @@ def get_notifications(
 @router.get("/unread-count")
 def get_unread_notifications_count(
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(require_password_changed)
 ):
     count = get_unread_count(db, current_user.id)
     return {"count": count}
@@ -36,7 +42,7 @@ def get_unread_notifications_count(
 def read_notification(
     notification_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(require_password_changed)
 ):
     notification = mark_as_read(db, current_user.id, notification_id)
     if not notification:
@@ -49,7 +55,44 @@ def read_notification(
 @router.patch("/read-all")
 def read_all_notifications(
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(require_password_changed)
 ):
     mark_all_as_read(db, current_user.id)
     return {"success": True}
+
+
+@router.post("/fcm-tokens", response_model=FCMTokenStatusResponse)
+def register_push_token(
+    payload: FCMTokenRegisterRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_password_changed),
+):
+    register_fcm_token(
+        db,
+        user_id=current_user.id,
+        token=payload.token,
+        device_info=payload.device_info,
+    )
+    return FCMTokenStatusResponse(
+        success=True,
+        is_active=True,
+        message="Push notification token registered.",
+    )
+
+
+@router.post("/fcm-tokens/unregister", response_model=FCMTokenStatusResponse)
+def unregister_push_token(
+    payload: FCMTokenUnregisterRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_password_changed),
+):
+    unregister_fcm_token(
+        db,
+        user_id=current_user.id,
+        token=payload.token,
+    )
+    return FCMTokenStatusResponse(
+        success=True,
+        is_active=False,
+        message="Push notification token unregistered.",
+    )

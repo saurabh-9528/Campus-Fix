@@ -1,7 +1,9 @@
 from collections import Counter
 from datetime import datetime, timedelta, timezone
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
-from sqlalchemy.orm import Session
+import secrets
+import string
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Path, status
+from sqlalchemy.orm import Session, joinedload
 from sqlalchemy.exc import IntegrityError
 from typing import List, Literal, Optional
 
@@ -27,11 +29,16 @@ from schemas.user import (
     UserStatusUpdate,
     AdminStaffResponse,
     AdminStudentResponse,
+    AdminPasswordResetRequest,
+    AdminPasswordResetResponse,
+    PasswordResetAuditResponse,
 )
+from models.password_reset_audit import PasswordResetAudit
 from api.deps import require_admin
 from core.security import get_password_hash
 from services.notification_service import create_notification
 from services.whatsapp_notifier import notify_complaint_recipients_whatsapp
+from services.fcm_service import dispatch_push_notification
 from models.notification import NotificationType
 from models.history import ComplaintHistory, HistoryAction
 from schemas.history import ComplaintHistoryResponse
@@ -436,6 +443,14 @@ def bulk_assign_complaints(
         for complaint in updated:
             db.refresh(complaint)
             _notify_assignment(db, complaint, staff_user)
+            if staff_user is not None:
+                recipient_ids = list(dict.fromkeys([staff_user.id, complaint.student_id]))
+                background_tasks.add_task(
+                    dispatch_push_notification,
+                    user_ids=recipient_ids,
+                    complaint_id=complaint.id,
+                    event_type="complaint_assigned",
+                )
             if staff_user is not None and staff_user.whatsapp_number:
                 background_tasks.add_task(
                     notify_complaint_recipients_whatsapp,
@@ -464,6 +479,7 @@ def bulk_assign_complaints(
 @router.patch("/complaints/bulk/status", response_model=AdminBulkComplaintUpdateResponse)
 def bulk_update_complaint_status(
     payload: AdminBulkComplaintStatusRequest,
+    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
     current_admin: User = Depends(require_admin),
 ):
@@ -494,6 +510,13 @@ def bulk_update_complaint_status(
         for complaint in updated:
             db.refresh(complaint)
             _notify_status_update(db, complaint, payload.status)
+            background_tasks.add_task(
+                dispatch_push_notification,
+                user_ids=[complaint.student_id],
+                complaint_id=complaint.id,
+                event_type="complaint_status_changed",
+                status=payload.status.value,
+            )
 
     return AdminBulkComplaintUpdateResponse(
         updated_count=len(updated),
@@ -530,6 +553,14 @@ def assign_complaint(
     db.commit()
     db.refresh(complaint)
     _notify_assignment(db, complaint, staff_user)
+    if staff_user is not None:
+        recipient_ids = list(dict.fromkeys([staff_user.id, complaint.student_id]))
+        background_tasks.add_task(
+            dispatch_push_notification,
+            user_ids=recipient_ids,
+            complaint_id=complaint.id,
+            event_type="complaint_assigned",
+        )
     if staff_user is not None and staff_user.whatsapp_number:
         background_tasks.add_task(
             notify_complaint_recipients_whatsapp,
@@ -554,6 +585,7 @@ def assign_complaint(
 def update_complaint_status_by_admin(
     complaint_id: int,
     status_update: AdminStatusUpdateRequest,
+    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
     current_admin: User = Depends(require_admin),
 ):
@@ -576,6 +608,13 @@ def update_complaint_status_by_admin(
     db.commit()
     db.refresh(complaint)
     _notify_status_update(db, complaint, status_update.status)
+    background_tasks.add_task(
+        dispatch_push_notification,
+        user_ids=[complaint.student_id],
+        complaint_id=complaint.id,
+        event_type="complaint_status_changed",
+        status=status_update.status.value,
+    )
     return complaint
 
 @router.patch("/complaints/{complaint_id}/priority", response_model=ComplaintResponse)
@@ -876,6 +915,131 @@ def update_student_status(
         student.id, 0
     )
     return student
+
+
+TEMP_PASSWORD_SYMBOLS = "!@#$%^&*-_+="
+_SYSTEM_RANDOM = secrets.SystemRandom()
+
+
+def _generate_temporary_password(length: int = 16) -> str:
+    """Generate a cryptographically secure temporary password using Python secrets."""
+    required = [
+        secrets.choice(string.ascii_uppercase),
+        secrets.choice(string.ascii_lowercase),
+        secrets.choice(string.digits),
+        secrets.choice(TEMP_PASSWORD_SYMBOLS),
+    ]
+    alphabet = string.ascii_letters + string.digits + TEMP_PASSWORD_SYMBOLS
+    rest = [secrets.choice(alphabet) for _ in range(max(length - len(required), 8))]
+    chars = required + rest
+    _SYSTEM_RANDOM.shuffle(chars)
+    return "".join(chars)
+
+
+@router.post("/users/{user_id}/reset-password", response_model=AdminPasswordResetResponse)
+def reset_user_password(
+    payload: AdminPasswordResetRequest,
+    user_id: int = Path(..., gt=0),
+    db: Session = Depends(get_db),
+    current_admin: User = Depends(require_admin),
+):
+    target_user = db.query(User).filter(User.id == user_id).first()
+    if not target_user:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="User not found",
+        )
+
+    if target_user.role not in (RoleEnum.student, RoleEnum.staff):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Cannot reset password for admin accounts.",
+        )
+
+    if payload.mode == "manual":
+        raw_password = payload.new_password
+        temporary_password = None
+    else:
+        raw_password = _generate_temporary_password()
+        temporary_password = raw_password
+
+    try:
+        target_user.password_hash = get_password_hash(raw_password)
+        target_user.must_change_password = payload.must_change_password
+        target_user.updated_at = datetime.now(timezone.utc)
+
+        audit = PasswordResetAudit(
+            target_user_id=target_user.id,
+            admin_user_id=current_admin.id,
+            mode=payload.mode,
+            must_change_password=payload.must_change_password,
+            reason=payload.reason,
+        )
+        db.add(audit)
+        db.commit()
+        db.refresh(audit)
+    except Exception:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to reset user password.",
+        )
+
+    return AdminPasswordResetResponse(
+        user_id=target_user.id,
+        email=target_user.email,
+        role=target_user.role.value,
+        mode=payload.mode,
+        must_change_password=target_user.must_change_password,
+        temporary_password=temporary_password,
+        reset_at=audit.created_at,
+    )
+
+
+@router.get(
+    "/users/{user_id}/password-reset-history",
+    response_model=List[PasswordResetAuditResponse],
+)
+def get_user_password_reset_history(
+    user_id: int = Path(..., gt=0),
+    db: Session = Depends(get_db),
+    current_admin: User = Depends(require_admin),
+):
+    target_user = db.query(User).filter(User.id == user_id).first()
+    if not target_user:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="User not found",
+        )
+
+    if target_user.role not in (RoleEnum.student, RoleEnum.staff):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Password reset history is not available for admin accounts.",
+        )
+
+    audits = (
+        db.query(PasswordResetAudit)
+        .options(joinedload(PasswordResetAudit.admin_user))
+        .filter(PasswordResetAudit.target_user_id == target_user.id)
+        .order_by(PasswordResetAudit.created_at.desc(), PasswordResetAudit.id.desc())
+        .all()
+    )
+
+    return [
+        PasswordResetAuditResponse(
+            id=audit.id,
+            target_user_id=audit.target_user_id,
+            admin_user_id=audit.admin_user_id,
+            admin_name=audit.admin_user.full_name if audit.admin_user else "Deleted Admin",
+            admin_email=audit.admin_user.email if audit.admin_user else None,
+            mode=audit.mode,
+            must_change_password=audit.must_change_password,
+            reason=audit.reason,
+            created_at=audit.created_at,
+        )
+        for audit in audits
+    ]
 
 @router.get("/complaints/{complaint_id}/history", response_model=List[ComplaintHistoryResponse])
 def get_complaint_history(

@@ -3,6 +3,15 @@ import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { FullPageSpinner } from '../ui/Spinner';
 
+const CHANGE_PASSWORD_PATHS = new Set([
+  '/change-password',
+  '/staff/change-password',
+  '/student/change-password',
+]);
+
+const getChangePasswordPath = (role) =>
+  role === 'student' ? '/student/change-password' : '/staff/change-password';
+
 export const ProtectedRoute = ({ allowedRoles = [] }) => {
   const { user, loading } = useAuth();
   const location = useLocation();
@@ -21,12 +30,15 @@ export const ProtectedRoute = ({ allowedRoles = [] }) => {
     return <Navigate to={`/${user.role}/dashboard`} replace />;
   }
 
-  if (user.role === 'staff' && user.must_change_password && location.pathname !== '/staff/change-password') {
-    return <Navigate to="/staff/change-password" replace />;
+  const requiresForcedChange = user.role === 'staff' || user.role === 'student';
+  const isOnChangePasswordPage = CHANGE_PASSWORD_PATHS.has(location.pathname);
+
+  if (requiresForcedChange && user.must_change_password && !isOnChangePasswordPage) {
+    return <Navigate to={getChangePasswordPath(user.role)} replace />;
   }
 
-  if (user.role === 'staff' && !user.must_change_password && location.pathname === '/staff/change-password') {
-    return <Navigate to="/staff/dashboard" replace />;
+  if (requiresForcedChange && !user.must_change_password && isOnChangePasswordPage) {
+    return <Navigate to={`/${user.role}/dashboard`} replace />;
   }
 
   return <Outlet />;

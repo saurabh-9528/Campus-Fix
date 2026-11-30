@@ -6,6 +6,7 @@ import { Button } from '../../components/ui/Button';
 import { Spinner } from '../../components/ui/Spinner';
 import { Alert } from '../../components/ui/Alert';
 import { UserFormModal } from '../../components/admin/UserFormModal';
+import { ResetPasswordModal } from '../../components/admin/ResetPasswordModal';
 import { downloadCsv } from '../../utils/csv';
 import { getInitials } from '../../utils/analytics';
 import {
@@ -17,6 +18,7 @@ import {
   FilterX,
   GraduationCap,
   IdCard,
+  KeyRound,
   Mail,
   Search,
   Upload,
@@ -33,6 +35,7 @@ export const StudentList = () => {
   const [actionSuccess, setActionSuccess] = useState(null);
   const [updatingId, setUpdatingId] = useState(null);
   const [modal, setModal] = useState(null);
+  const [resetTarget, setResetTarget] = useState(null);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [departmentFilter, setDepartmentFilter] = useState('');
@@ -476,6 +479,16 @@ export const StudentList = () => {
                           </Link>
                           <Button
                             size="sm"
+                            variant="secondary"
+                            onClick={() => setResetTarget({ ...student, role: 'student' })}
+                            disabled={updatingId !== null}
+                            title="Reset password or view reset history"
+                          >
+                            <KeyRound className="mr-1 h-3.5 w-3.5" />
+                            Reset Password
+                          </Button>
+                          <Button
+                            size="sm"
                             variant={student.is_active ? 'secondary' : 'primary'}
                             onClick={() => handleToggleStatus(student)}
                             disabled={updatingId !== null}
@@ -552,7 +565,16 @@ export const StudentList = () => {
                     </span>
                   </div>
 
-                  <div className="flex items-center justify-end gap-2">
+                  <div className="flex flex-wrap items-center justify-end gap-2">
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => setResetTarget({ ...student, role: 'student' })}
+                      disabled={updatingId !== null}
+                    >
+                      <KeyRound className="mr-1 h-3.5 w-3.5" />
+                      Reset Password
+                    </Button>
                     <Button
                       size="sm"
                       variant={student.is_active ? 'secondary' : 'primary'}
@@ -585,6 +607,17 @@ export const StudentList = () => {
           existingUsers={students}
           onClose={() => setModal(null)}
           onCreated={handleCreated}
+        />
+      )}
+
+      {resetTarget && (
+        <ResetPasswordModal
+          user={resetTarget}
+          onClose={() => setResetTarget(null)}
+          onSuccess={() => {
+            setActionError(null);
+            setActionSuccess(`Password reset completed for ${resetTarget.full_name}.`);
+          }}
         />
       )}
     </div>

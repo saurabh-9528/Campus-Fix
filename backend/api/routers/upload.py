@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, File, HTTPException, Request, Response, 
 from PIL import Image, UnidentifiedImageError
 from sqlalchemy.orm import Session
 
-from api.deps import get_current_user
+from api.deps import require_password_changed
 from db.database import get_db
 from models.complaint import Complaint
 from models.user import RoleEnum, User
@@ -115,7 +115,7 @@ def _validate_and_sanitize_image(data: bytes, expected_format: str) -> bytes:
 async def upload_image(
     request: Request,
     file: UploadFile = File(...),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_password_changed),
 ):
     try:
         raw_bytes = await _read_upload_bounded(file, MAX_FILE_SIZE)
@@ -160,7 +160,7 @@ async def upload_image(
 def get_uploaded_file(
     object_id: str,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_password_changed),
 ):
     try:
         validate_object_id(object_id)

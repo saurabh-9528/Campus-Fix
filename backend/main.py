@@ -2,6 +2,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from api.routers import auth, complaints, admin, staff, notifications, upload
 from core.config import settings
+from models.password_reset_audit import PasswordResetAudit  # noqa: F401
 
 app = FastAPI(title="CampusFix API")
 

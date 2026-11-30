@@ -5,6 +5,7 @@ import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/Ca
 import { Input } from '../../components/ui/Input';
 import { Button } from '../../components/ui/Button';
 import { Alert } from '../../components/ui/Alert';
+import { BrandLogo } from '../../components/ui/BrandLogo';
 
 export const Login = () => {
   const [email, setEmail] = useState('');
@@ -22,8 +23,11 @@ export const Login = () => {
 
     try {
       const user = await login(email, password);
-      if (user?.role === 'staff' && user?.must_change_password) {
-        navigate('/staff/change-password', { replace: true });
+      if ((user?.role === 'staff' || user?.role === 'student') && user?.must_change_password) {
+        navigate(
+          user.role === 'staff' ? '/staff/change-password' : '/student/change-password',
+          { replace: true }
+        );
       } else if (user?.role) {
         navigate(`/${user.role}/dashboard`);
       } else {
@@ -37,13 +41,11 @@ export const Login = () => {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-50 py-12 px-4 sm:px-6 lg:px-8">
+    <div className="min-h-screen flex items-center justify-center bg-[#F8FAFC] py-12 px-4 sm:px-6 lg:px-8">
       <div className="max-w-md w-full space-y-8">
         <div className="text-center">
-          <h2 className="mt-6 text-3xl font-extrabold text-gray-900 text-center">
-            CampusFix
-          </h2>
-          <p className="mt-2 text-sm text-gray-600">
+          <BrandLogo size="lg" centered />
+          <p className="mt-3 text-sm text-slate-600">
             Login to access your dashboard
           </p>
         </div>

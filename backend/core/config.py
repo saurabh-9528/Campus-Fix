@@ -1,4 +1,4 @@
-from pydantic import field_validator
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from typing import List, Optional
 
@@ -32,6 +32,11 @@ class Settings(BaseSettings):
     WHATSAPP_WEBHOOK_URL: Optional[str] = None
     WHATSAPP_WEBHOOK_SECRET: Optional[str] = None
     WHATSAPP_WEBHOOK_TIMEOUT_SECONDS: float = 5.0
+
+    # Optional Firebase Cloud Messaging (disabled by default; safe no-op when unconfigured)
+    FCM_ENABLED: bool = False
+    FIREBASE_CREDENTIALS_JSON: Optional[str] = Field(default=None, repr=False)
+    FIREBASE_CREDENTIALS_PATH: Optional[str] = Field(default=None, repr=False)
 
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 

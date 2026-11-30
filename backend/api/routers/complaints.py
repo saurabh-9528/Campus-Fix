@@ -12,6 +12,7 @@ from schemas.feedback import FeedbackCreate, FeedbackResponse
 from api.deps import get_current_user, require_student
 from services.notification_service import create_notification, notify_admins
 from services.whatsapp_notifier import notify_complaint_recipients_whatsapp
+from services.fcm_service import dispatch_push_notification
 from models.notification import NotificationType
 from models.history import ComplaintHistory, HistoryAction
 from schemas.history import ComplaintHistoryResponse
@@ -50,6 +51,24 @@ def create_complaint(
     
     notify_admins(db, "New Complaint Submitted", f"A new complaint '{db_complaint.title}' has been submitted.", NotificationType.complaint_submitted, db_complaint.id)
     create_notification(db, current_user.id, "Complaint Submitted", f"Your complaint '{db_complaint.title}' has been submitted successfully.", NotificationType.complaint_submitted, db_complaint.id)
+
+    active_admin_ids = [
+        row[0]
+        for row in db.query(User.id)
+        .filter(
+            User.role == RoleEnum.admin,
+            User.is_active == True,
+            User.account_status == "active",
+        )
+        .all()
+    ]
+    if active_admin_ids:
+        background_tasks.add_task(
+            dispatch_push_notification,
+            user_ids=active_admin_ids,
+            complaint_id=db_complaint.id,
+            event_type="complaint_submitted",
+        )
 
     admins = (
         db.query(User)

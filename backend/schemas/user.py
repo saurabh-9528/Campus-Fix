@@ -1,4 +1,4 @@
-from pydantic import BaseModel, EmailStr, StringConstraints, field_validator
+from pydantic import BaseModel, ConfigDict, EmailStr, StringConstraints, field_validator, model_validator
 from typing import Annotated, List, Literal, Optional
 from datetime import datetime
 import re
@@ -206,3 +206,61 @@ class AdminStaffResponse(UserResponse):
 class AdminStudentResponse(UserResponse):
     total_complaints: int = 0
     invalid_complaint_count: int = 0
+
+
+def _sanitize_reset_reason(v: Optional[str]) -> Optional[str]:
+    if v is None:
+        return None
+    cleaned = "".join(" " if (ord(ch) < 32 or ord(ch) == 127) else ch for ch in v).strip()
+    if not cleaned:
+        return None
+    if len(cleaned) > 255:
+        raise ValueError("Reason must be at most 255 characters")
+    return cleaned
+
+
+class AdminPasswordResetRequest(BaseModel):
+    mode: Literal["manual", "generate"]
+    new_password: Optional[str] = None
+    must_change_password: bool = True
+    reason: Optional[str] = None
+
+    @field_validator("reason")
+    @classmethod
+    def validate_reason(cls, v: Optional[str]) -> Optional[str]:
+        return _sanitize_reset_reason(v)
+
+    @model_validator(mode="after")
+    def validate_mode_and_password(self) -> "AdminPasswordResetRequest":
+        if self.mode == "manual":
+            if self.new_password is None:
+                raise ValueError("new_password is required when mode is 'manual'")
+            _validate_admin_password(self.new_password)
+        elif self.mode == "generate":
+            if self.new_password is not None:
+                raise ValueError("new_password must not be provided when mode is 'generate'")
+        return self
+
+
+class AdminPasswordResetResponse(BaseModel):
+    user_id: int
+    email: EmailStr
+    role: str
+    mode: Literal["manual", "generate"]
+    must_change_password: bool
+    temporary_password: Optional[str] = None
+    reset_at: datetime
+
+
+class PasswordResetAuditResponse(BaseModel):
+    id: int
+    target_user_id: int
+    admin_user_id: Optional[int] = None
+    admin_name: Optional[str] = None
+    admin_email: Optional[str] = None
+    mode: Literal["manual", "generate"]
+    must_change_password: bool
+    reason: Optional[str] = None
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)

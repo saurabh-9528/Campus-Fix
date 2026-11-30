@@ -109,4 +109,14 @@ export const adminApi = {
   getHistory: async (id) => {
     return await apiClient.get(`/admin/complaints/${id}/history`);
   },
+
+  // Reset password for a student or staff account
+  resetUserPassword: async (userId, payload) => {
+    return await apiClient.post(`/admin/users/${userId}/reset-password`, payload);
+  },
+
+  // Get password reset audit history for a student or staff account
+  getPasswordResetHistory: async (userId) => {
+    return await apiClient.get(`/admin/users/${userId}/password-reset-history`);
+  },
 };

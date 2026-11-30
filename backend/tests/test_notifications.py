@@ -7,6 +7,7 @@ from sqlalchemy.orm import sessionmaker
 from models.user import User, RoleEnum
 from models.complaint import Complaint, ComplaintStatus, ComplaintCategory, ComplaintPriority
 from models.notification import Notification, NotificationType
+from models.fcm_token import FCMToken
 
 # Use an in-memory database for tests
 SQLALCHEMY_DATABASE_URL = "sqlite:///./test_notifications.db"
@@ -203,3 +204,114 @@ def test_notification_pagination():
     assert response.status_code == 200
     notifs = response.json()
     assert len(notifs) == 2
+
+
+def test_fcm_token_api_requires_authentication():
+    token = "fcm_api_test_token_unauth_1234567890"
+
+    reg_resp = client.post(
+        "/api/v1/notifications/fcm-tokens",
+        json={"token": token, "device_info": "Chrome"},
+    )
+    assert reg_resp.status_code == 401
+
+    unreg_resp = client.post(
+        "/api/v1/notifications/fcm-tokens/unregister",
+        json={"token": token},
+    )
+    assert unreg_resp.status_code == 401
+
+
+def test_fcm_token_api_register_duplicate_and_unregister():
+    token = "fcm_api_test_token_valid_1234567890"
+    app.dependency_overrides[get_current_user] = override_student
+
+    # Initial registration
+    resp1 = client.post(
+        "/api/v1/notifications/fcm-tokens",
+        json={"token": token, "device_info": "Chrome on Windows"},
+    )
+    assert resp1.status_code == 200
+    body1 = resp1.json()
+    assert body1["success"] is True
+    assert body1["is_active"] is True
+    assert token not in resp1.text
+
+    # Duplicate registration is safe & idempotent
+    resp2 = client.post(
+        "/api/v1/notifications/fcm-tokens",
+        json={"token": token, "device_info": "Chrome on Windows"},
+    )
+    assert resp2.status_code == 200
+    assert resp2.json()["is_active"] is True
+    assert token not in resp2.text
+
+    db = TestingSessionLocal()
+    rows = db.query(FCMToken).filter(FCMToken.fcm_token == token).all()
+    assert len(rows) == 1
+    assert rows[0].is_active is True
+    db.close()
+
+    # Unregister succeeds without leaking raw token
+    unreg_resp = client.post(
+        "/api/v1/notifications/fcm-tokens/unregister",
+        json={"token": token},
+    )
+    assert unreg_resp.status_code == 200
+    assert unreg_resp.json()["success"] is True
+    assert unreg_resp.json()["is_active"] is False
+    assert token not in unreg_resp.text
+
+    db = TestingSessionLocal()
+    row = db.query(FCMToken).filter(FCMToken.fcm_token == token).one()
+    assert row.is_active is False
+    db.close()
+
+
+def test_fcm_token_api_ownership_and_nonexistent_unregister():
+    token = "fcm_api_test_token_owner_1234567890"
+    missing_token = "fcm_api_test_token_missing_1234567890"
+
+    app.dependency_overrides[get_current_user] = override_student
+    reg_resp = client.post(
+        "/api/v1/notifications/fcm-tokens",
+        json={"token": token},
+    )
+    assert reg_resp.status_code == 200
+
+    # Different user cannot unregister student's token; generic response does not leak ownership
+    app.dependency_overrides[get_current_user] = override_student2
+    foreign_unreg = client.post(
+        "/api/v1/notifications/fcm-tokens/unregister",
+        json={"token": token},
+    )
+    nonexistent_unreg = client.post(
+        "/api/v1/notifications/fcm-tokens/unregister",
+        json={"token": missing_token},
+    )
+    assert foreign_unreg.status_code == 200
+    assert nonexistent_unreg.status_code == 200
+    assert foreign_unreg.json() == nonexistent_unreg.json()
+    assert token not in foreign_unreg.text
+
+    db = TestingSessionLocal()
+    row = db.query(FCMToken).filter(FCMToken.fcm_token == token).one()
+    assert row.is_active is True
+    db.close()
+
+
+def test_fcm_token_api_rejects_user_id_and_extra_fields():
+    token = "fcm_api_test_token_extra_1234567890"
+    app.dependency_overrides[get_current_user] = override_student
+
+    reg_with_user_id = client.post(
+        "/api/v1/notifications/fcm-tokens",
+        json={"token": token, "user_id": 999},
+    )
+    assert reg_with_user_id.status_code == 422
+
+    unreg_with_extra = client.post(
+        "/api/v1/notifications/fcm-tokens/unregister",
+        json={"token": token, "unexpected": "value"},
+    )
+    assert unreg_with_extra.status_code == 422

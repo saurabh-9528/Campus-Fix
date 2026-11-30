@@ -1,7 +1,8 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { notificationApi } from '../../api/notifications';
+import { usePushNotifications } from '../../hooks/usePushNotifications';
 import { 
   Bell, 
   BellOff, 
@@ -10,8 +11,7 @@ import {
   FilePlus, 
   UserCheck, 
   LoaderCircle, 
-  CircleCheck,
-  X
+  CircleCheck
 } from 'lucide-react';
 import { Spinner } from '../ui/Spinner';
 
@@ -24,26 +24,57 @@ export const NotificationDropdown = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const dropdownRef = useRef(null);
+  const isOpenRef = useRef(isOpen);
+
+  useEffect(() => {
+    isOpenRef.current = isOpen;
+  }, [isOpen]);
+
+  const fetchUnreadCount = useCallback(async () => {
+    if (!user) return;
+    try {
+      const res = await notificationApi.getUnreadCount();
+      setUnreadCount(res.count);
+    } catch (err) {
+      console.error("Failed to fetch notification count", err);
+    }
+  }, [user]);
+
+  const fetchNotifications = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const data = await notificationApi.getNotifications(20);
+      setNotifications(Array.isArray(data) ? data : []);
+    } catch (err) {
+      setError(err.message || 'Failed to load notifications.');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  const handleForegroundMessage = useCallback(() => {
+    fetchUnreadCount();
+    if (isOpenRef.current) {
+      fetchNotifications();
+    }
+  }, [fetchUnreadCount, fetchNotifications]);
+
+  usePushNotifications({
+    enabled: Boolean(user),
+    onForegroundMessage: handleForegroundMessage,
+  });
 
   // Poll for unread count
   useEffect(() => {
     if (!user) return;
-    
-    const fetchCount = async () => {
-      try {
-        const res = await notificationApi.getUnreadCount();
-        setUnreadCount(res.count);
-      } catch (err) {
-        console.error("Failed to fetch notification count", err);
-      }
-    };
-    
-    fetchCount();
-    
-    // Poll every 60 seconds
-    const interval = setInterval(fetchCount, 60000);
+
+    Promise.resolve().then(fetchUnreadCount);
+
+    // Poll every 60 seconds as fallback
+    const interval = setInterval(fetchUnreadCount, 60000);
     return () => clearInterval(interval);
-  }, [user]);
+  }, [user, fetchUnreadCount]);
 
   // Click outside to close
   useEffect(() => {
@@ -69,19 +100,6 @@ export const NotificationDropdown = () => {
     }
     return () => document.removeEventListener('keydown', handleEscape);
   }, [isOpen]);
-
-  const fetchNotifications = async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const data = await notificationApi.getNotifications(20);
-      setNotifications(Array.isArray(data) ? data : []);
-    } catch (err) {
-      setError(err.message || 'Failed to load notifications.');
-    } finally {
-      setLoading(false);
-    }
-  };
 
   const handleToggle = () => {
     const nextState = !isOpen;
@@ -177,12 +195,13 @@ export const NotificationDropdown = () => {
       <button 
         onClick={handleToggle}
         className={`p-2 rounded-xl transition-colors relative flex items-center justify-center
-          ${isOpen ? 'bg-emerald-50 text-emerald-600' : 'text-gray-400 hover:text-emerald-600 hover:bg-gray-50'}
+          ${isOpen ? 'bg-emerald-50 text-emerald-600' : 'text-slate-500 hover:text-emerald-600 hover:bg-slate-100'}
         `}
+        aria-label="Notifications"
       >
         <Bell className="h-5 w-5" />
         {unreadCount > 0 && (
-          <span className="absolute top-1 right-1.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-red-500 px-1 text-[9px] font-bold text-white ring-2 ring-white">
+          <span className="absolute top-1 right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-emerald-600 px-1 text-[10px] font-semibold tabular-nums text-white ring-2 ring-white">
             {unreadCount > 99 ? '99+' : unreadCount}
           </span>
         )}
