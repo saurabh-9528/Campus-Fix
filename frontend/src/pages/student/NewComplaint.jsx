@@ -213,11 +213,20 @@ export const NewComplaint = () => {
         uploadedImageUrl = uploadRes.image_url;
       }
 
+      const hasPinnedCoordinates =
+        mapPin &&
+        mapPin.source !== 'default' &&
+        Number.isFinite(mapPin.lat) &&
+        Number.isFinite(mapPin.lng);
+
       const payload = {
         ...formData,
         title: formData.title.trim(),
         description: formData.description.trim(),
         location: formData.location.trim(),
+        ...(hasPinnedCoordinates
+          ? { latitude: mapPin.lat, longitude: mapPin.lng }
+          : {}),
         image_url: uploadedImageUrl || undefined,
       };
 

@@ -1,5 +1,6 @@
+import math
 import re
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints, field_validator, model_validator
 from typing import Optional, Annotated, List
 from datetime import datetime
 
@@ -25,8 +26,38 @@ class ComplaintCreate(BaseModel):
     description: NonEmptyStr500
     category: ComplaintCategory
     location: NonEmptyStr100
+    latitude: Optional[float] = None
+    longitude: Optional[float] = None
     priority: Optional[ComplaintPriority] = ComplaintPriority.medium
     image_url: Optional[str] = None
+
+    @field_validator("latitude")
+    @classmethod
+    def validate_latitude(cls, v: Optional[float]) -> Optional[float]:
+        if v is None:
+            return None
+        if isinstance(v, bool) or not math.isfinite(v):
+            raise ValueError("Latitude must be a finite number")
+        if v < -90.0 or v > 90.0:
+            raise ValueError("Latitude must be between -90 and 90")
+        return float(v)
+
+    @field_validator("longitude")
+    @classmethod
+    def validate_longitude(cls, v: Optional[float]) -> Optional[float]:
+        if v is None:
+            return None
+        if isinstance(v, bool) or not math.isfinite(v):
+            raise ValueError("Longitude must be a finite number")
+        if v < -180.0 or v > 180.0:
+            raise ValueError("Longitude must be between -180 and 180")
+        return float(v)
+
+    @model_validator(mode="after")
+    def validate_coordinate_pair(self) -> "ComplaintCreate":
+        if (self.latitude is None) != (self.longitude is None):
+            raise ValueError("Both latitude and longitude must be provided together")
+        return self
 
 class ComplaintResponse(BaseModel):
     id: int
@@ -35,6 +66,8 @@ class ComplaintResponse(BaseModel):
     description: str
     category: ComplaintCategory
     location: str
+    latitude: Optional[float] = None
+    longitude: Optional[float] = None
     priority: ComplaintPriority
     status: ComplaintStatus
     image_url: Optional[str] = None

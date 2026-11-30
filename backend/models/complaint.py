@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, ForeignKey, Enum, DateTime
+from sqlalchemy import Column, Integer, String, Float, ForeignKey, Enum, DateTime
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 import enum
@@ -36,6 +36,8 @@ class Complaint(Base):
     description = Column(String, nullable=False)
     category = Column(Enum(ComplaintCategory), nullable=False)
     location = Column(String, nullable=False)
+    latitude = Column(Float, nullable=True)
+    longitude = Column(Float, nullable=True)
     priority = Column(Enum(ComplaintPriority), default=ComplaintPriority.medium, nullable=False)
     status = Column(Enum(ComplaintStatus), default=ComplaintStatus.submitted, nullable=False)
     image_url = Column(String, nullable=True)

@@ -32,6 +32,8 @@ def create_complaint(
         description=complaint_in.description,
         category=complaint_in.category,
         location=complaint_in.location,
+        latitude=complaint_in.latitude,
+        longitude=complaint_in.longitude,
         priority=complaint_in.priority,
         status=ComplaintStatus.submitted,
         image_url=complaint_in.image_url

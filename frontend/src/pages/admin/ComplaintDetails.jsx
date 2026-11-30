@@ -8,7 +8,17 @@ import { PriorityBadge } from '../../components/ui/PriorityBadge';
 import { Spinner } from '../../components/ui/Spinner';
 import { Alert } from '../../components/ui/Alert';
 import { ComplaintAttachment } from '../../components/ComplaintAttachment';
-import { ArrowLeft, MapPin, Calendar, LayoutGrid, AlertCircle, MessageSquare, User, Wrench } from 'lucide-react';
+import { ArrowLeft, MapPin, Calendar, LayoutGrid, AlertCircle, MessageSquare, User, Wrench, Navigation } from 'lucide-react';
+
+const hasValidCoordinates = (lat, lng) =>
+  typeof lat === 'number' &&
+  typeof lng === 'number' &&
+  Number.isFinite(lat) &&
+  Number.isFinite(lng) &&
+  lat >= -90 &&
+  lat <= 90 &&
+  lng >= -180 &&
+  lng <= 180;
 import { getCategoryLabel } from '../../utils/categories';
 import { ActivityTimeline } from '../../components/ui/ActivityTimeline';
 
@@ -156,10 +166,30 @@ export const ComplaintDetails = () => {
                   <span className="font-medium mr-2">Category:</span>
                   <span className="capitalize">{getCategoryLabel(complaint.category)}</span>
                 </div>
-                <div className="flex items-center text-gray-600">
-                  <MapPin className="mr-2 h-4 w-4 text-gray-400" />
-                  <span className="font-medium mr-2">Location:</span>
-                  <span>{complaint.location}</span>
+                <div className="flex items-start text-gray-600">
+                  <MapPin className="mr-2 mt-0.5 h-4 w-4 text-gray-400 shrink-0" />
+                  <div className="min-w-0">
+                    <div>
+                      <span className="font-medium mr-2">Location:</span>
+                      <span>{complaint.location}</span>
+                    </div>
+                    {hasValidCoordinates(complaint.latitude, complaint.longitude) && (
+                      <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-gray-500 tabular-nums">
+                        <span>
+                          ({complaint.latitude.toFixed(5)}, {complaint.longitude.toFixed(5)})
+                        </span>
+                        <a
+                          href={`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(`${complaint.latitude},${complaint.longitude}`)}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center font-medium text-emerald-700 hover:underline"
+                        >
+                          <Navigation className="mr-1 h-3 w-3" />
+                          Google Maps
+                        </a>
+                      </div>
+                    )}
+                  </div>
                 </div>
                 <div className="flex items-center text-gray-600">
                   <AlertCircle className="mr-2 h-4 w-4 text-gray-400" />
