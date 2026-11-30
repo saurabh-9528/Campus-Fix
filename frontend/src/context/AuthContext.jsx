@@ -20,7 +20,9 @@ export const AuthProvider = ({ children }) => {
           const userData = await apiClient.get('/auth/me');
           if (userData && typeof userData === 'object') {
             setUser(userData);
-            void syncPushTokenForUser(userData);
+            if (!userData.must_change_password) {
+              void syncPushTokenForUser(userData).catch(() => {});
+            }
           } else {
             localStorage.removeItem('token');
           }
@@ -62,7 +64,9 @@ export const AuthProvider = ({ children }) => {
       must_change_password: Boolean(data.must_change_password ?? userData.must_change_password),
     };
     setUser(mergedUser);
-    void syncPushTokenForUser(mergedUser);
+    if (!mergedUser.must_change_password) {
+      void syncPushTokenForUser(mergedUser).catch(() => {});
+    }
     return mergedUser;
   };
 
@@ -76,6 +80,9 @@ export const AuthProvider = ({ children }) => {
     const res = await apiClient.post('/auth/change-password', passwordData);
     const refreshedUser = await apiClient.get('/auth/me');
     setUser(refreshedUser);
+    if (refreshedUser && !refreshedUser.must_change_password) {
+      void syncPushTokenForUser(refreshedUser).catch(() => {});
+    }
     return res;
   };
 

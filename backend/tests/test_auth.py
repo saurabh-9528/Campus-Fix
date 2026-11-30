@@ -142,3 +142,29 @@ def test_inactive_user_rejected_403():
     )
     assert response.status_code == 403
     assert response.json()["detail"] == "Inactive user"
+
+
+def test_login_email_case_and_whitespace_normalization():
+    # Mixed-case and leading/trailing spaces should authenticate
+    for email_input in ("Test@Example.COM", "  TEST@example.com  "):
+        res = client.post(
+            "/api/v1/auth/login",
+            json={"email": email_input, "password": "password123"},
+        )
+        assert res.status_code == 200
+        assert res.json()["access_token"]
+
+    # Wrong password still returns 401
+    bad_pw = client.post(
+        "/api/v1/auth/login",
+        json={"email": "Test@Example.COM", "password": "wrongpassword"},
+    )
+    assert bad_pw.status_code == 401
+
+    # Inactive/pending account restrictions remain unchanged even with mixed-case email
+    inactive_res = client.post(
+        "/api/v1/auth/login",
+        json={"email": "  INACTIVE@Example.com ", "password": "password123"},
+    )
+    assert inactive_res.status_code == 403
+    assert inactive_res.json()["detail"] == "Inactive user"
