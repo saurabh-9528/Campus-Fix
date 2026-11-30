@@ -253,3 +253,228 @@ def test_forced_password_change_without_current_password_and_security_guards():
     )
     assert relogin_res.status_code == 200
     assert relogin_res.json()["must_change_password"] is False
+
+
+def test_multi_identifier_login_and_security():
+    db = TestingSessionLocal()
+    try:
+        student = User(
+            full_name="MI Student",
+            email="mi.student@example.com",
+            password_hash=get_password_hash("StudentPass123!"),
+            role=RoleEnum.student,
+            student_id="STU-MI-101",
+            whatsapp_number="+91 98765-43210",
+            is_active=True,
+            account_status="active",
+            must_change_password=True,
+        )
+        staff = User(
+            full_name="MI Staff",
+            email="mi.staff@example.com",
+            password_hash=get_password_hash("StaffPass123!"),
+            role=RoleEnum.staff,
+            employee_id="EMP-MI-201",
+            department="Electrical",
+            whatsapp_number="9123456789",
+            is_active=True,
+            account_status="active",
+            must_change_password=False,
+        )
+        admin = User(
+            full_name="MI Admin",
+            email="mi.admin@example.com",
+            password_hash=get_password_hash("AdminPass123!"),
+            role=RoleEnum.admin,
+            student_id="ADM-STU-999",
+            employee_id="ADM-EMP-999",
+            whatsapp_number="+919999988888",
+            is_active=True,
+            account_status="active",
+        )
+        pending_staff = User(
+            full_name="Pending Staff",
+            email="mi.pending@example.com",
+            password_hash=get_password_hash("PendingPass123!"),
+            role=RoleEnum.staff,
+            employee_id="EMP-PEND-1",
+            department="Plumbing",
+            whatsapp_number="+918888877777",
+            is_active=False,
+            account_status="pending_activation",
+        )
+        inactive_student = User(
+            full_name="Inactive Student",
+            email="mi.inactive@example.com",
+            password_hash=get_password_hash("InactivePass123!"),
+            role=RoleEnum.student,
+            student_id="STU-INACT-1",
+            is_active=False,
+            account_status="inactive",
+        )
+        # Cross-role collision: student_id == employee_id ("SHARED-777")
+        coll_student = User(
+            full_name="Collision Student",
+            email="coll.student@example.com",
+            password_hash=get_password_hash("Pass12345!"),
+            role=RoleEnum.student,
+            student_id="SHARED-777",
+            whatsapp_number="+917777700001",
+            is_active=True,
+            account_status="active",
+        )
+        coll_staff = User(
+            full_name="Collision Staff",
+            email="coll.staff@example.com",
+            password_hash=get_password_hash("Pass12345!"),
+            role=RoleEnum.staff,
+            employee_id="SHARED-777",
+            department="IT",
+            whatsapp_number="+91 77777-00001",
+            is_active=True,
+            account_status="active",
+        )
+        db.add_all([
+            student,
+            staff,
+            admin,
+            pending_staff,
+            inactive_student,
+            coll_student,
+            coll_staff,
+        ])
+        db.commit()
+    finally:
+        db.close()
+
+    # Student ID login (case + whitespace) & forced-change flag preserved
+    r_stu_id = client.post(
+        "/api/v1/auth/login",
+        json={"identifier": "  stu-mi-101  ", "password": "StudentPass123!"},
+    )
+    assert r_stu_id.status_code == 200
+    assert r_stu_id.json()["role"] == "student"
+    assert r_stu_id.json()["must_change_password"] is True
+
+    # Staff Employee ID login (case + whitespace)
+    r_stf_id = client.post(
+        "/api/v1/auth/login",
+        json={"identifier": " emp-mi-201 ", "password": "StaffPass123!"},
+    )
+    assert r_stf_id.status_code == 200
+    assert r_stf_id.json()["role"] == "staff"
+
+    # Email login for Student, Staff, Admin (identifier + backward-compatible email payload)
+    assert (
+        client.post(
+            "/api/v1/auth/login",
+            json={"identifier": "MI.Student@Example.com", "password": "StudentPass123!"},
+        ).status_code
+        == 200
+    )
+    assert (
+        client.post(
+            "/api/v1/auth/login",
+            json={"identifier": "mi.staff@example.com", "password": "StaffPass123!"},
+        ).status_code
+        == 200
+    )
+    assert (
+        client.post(
+            "/api/v1/auth/login",
+            json={"email": "MI.Admin@example.com", "password": "AdminPass123!"},
+        ).status_code
+        == 200
+    )
+
+    # Student & Staff mobile login (formatted vs normalized; country code preserved)
+    r_stu_mob = client.post(
+        "/api/v1/auth/login",
+        json={"identifier": "+919876543210", "password": "StudentPass123!"},
+    )
+    assert r_stu_mob.status_code == 200
+    assert r_stu_mob.json()["role"] == "student"
+
+    # Without country code should NOT match +919876543210
+    assert (
+        client.post(
+            "/api/v1/auth/login",
+            json={"identifier": "9876543210", "password": "StudentPass123!"},
+        ).status_code
+        == 401
+    )
+
+    r_stf_mob = client.post(
+        "/api/v1/auth/login",
+        json={"identifier": "91234-56789", "password": "StaffPass123!"},
+    )
+    assert r_stf_mob.status_code == 200
+    assert r_stf_mob.json()["role"] == "staff"
+
+    # Admin ID / mobile login rejected
+    for admin_ident in ("ADM-STU-999", "ADM-EMP-999", "+919999988888"):
+        assert (
+            client.post(
+                "/api/v1/auth/login",
+                json={"identifier": admin_ident, "password": "AdminPass123!"},
+            ).status_code
+            == 401
+        )
+
+    # Wrong passwords return 401
+    for bad_ident in ("STU-MI-101", "EMP-MI-201", "+919876543210"):
+        assert (
+            client.post(
+                "/api/v1/auth/login",
+                json={"identifier": bad_ident, "password": "WrongPassword!"},
+            ).status_code
+            == 401
+        )
+
+    # Ambiguous cross-role ID & duplicate mobile number fail closed with 401
+    assert (
+        client.post(
+            "/api/v1/auth/login",
+            json={"identifier": "SHARED-777", "password": "Pass12345!"},
+        ).status_code
+        == 401
+    )
+    assert (
+        client.post(
+            "/api/v1/auth/login",
+            json={"identifier": "+917777700001", "password": "Pass12345!"},
+        ).status_code
+        == 401
+    )
+
+    # Inactive Student & pending Staff restrictions preserved via ID/mobile
+    pend_res = client.post(
+        "/api/v1/auth/login",
+        json={"identifier": "EMP-PEND-1", "password": "PendingPass123!"},
+    )
+    assert pend_res.status_code == 403
+    assert pend_res.json()["detail"] == "Account is pending activation"
+
+    inact_res = client.post(
+        "/api/v1/auth/login",
+        json={"identifier": "STU-INACT-1", "password": "InactivePass123!"},
+    )
+    assert inact_res.status_code == 403
+    assert inact_res.json()["detail"] == "Inactive user"
+
+    # Forced password change works after ID/mobile login
+    forced_headers = {"Authorization": f"Bearer {r_stu_id.json()['access_token']}"}
+    assert (
+        client.post(
+            "/api/v1/auth/change-password",
+            headers=forced_headers,
+            json={"new_password": "StudentNewPass99!"},
+        ).status_code
+        == 200
+    )
+    relogin = client.post(
+        "/api/v1/auth/login",
+        json={"identifier": "STU-MI-101", "password": "StudentNewPass99!"},
+    )
+    assert relogin.status_code == 200
+    assert relogin.json()["must_change_password"] is False

@@ -7,7 +7,7 @@ import { Button } from '../../components/ui/Button';
 import { Alert } from '../../components/ui/Alert';
 
 export const Login = () => {
-  const [email, setEmail] = useState('');
+  const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -21,7 +21,7 @@ export const Login = () => {
     setIsSubmitting(true);
 
     try {
-      const user = await login(email, password);
+      const user = await login(identifier, password);
       if ((user?.role === 'staff' || user?.role === 'student') && user?.must_change_password) {
         navigate(
           user.role === 'staff' ? '/staff/change-password' : '/student/change-password',
@@ -57,15 +57,15 @@ export const Login = () => {
               {error && <Alert type="error" message={error} />}
               
               <Input
-                label="Email Address"
-                id="email"
-                name="email"
-                type="email"
-                autoComplete="email"
+                label="Email, Student/Staff ID, or Mobile Number"
+                id="identifier"
+                name="identifier"
+                type="text"
+                autoComplete="username"
                 required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="student@example.com"
+                value={identifier}
+                onChange={(e) => setIdentifier(e.target.value)}
+                placeholder="Email, Student ID, Staff ID, or Mobile"
               />
 
               <Input

@@ -23,7 +23,8 @@ class UserRegister(UserBase):
         return v
 
 class UserLogin(BaseModel):
-    email: EmailStr
+    identifier: Optional[str] = None
+    email: Optional[str] = None
     password: str
 
     @field_validator('password')
@@ -34,6 +35,19 @@ class UserLogin(BaseModel):
         if len(v) > 100:
             raise ValueError('Password must be at most 100 characters')
         return v
+
+    @model_validator(mode='after')
+    def validate_identifier_or_email(self) -> 'UserLogin':
+        raw = self.identifier if self.identifier is not None else self.email
+        if raw is None or not raw.strip():
+            raise ValueError('Email, ID, or mobile number is required')
+        cleaned = raw.strip()
+        if len(cleaned) > 254:
+            raise ValueError('Login identifier must be at most 254 characters')
+        self.identifier = cleaned
+        if self.email is not None:
+            self.email = self.email.strip()
+        return self
 
 class UserResponse(UserBase):
     id: int

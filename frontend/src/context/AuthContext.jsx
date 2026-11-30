@@ -45,9 +45,12 @@ export const AuthProvider = ({ children }) => {
     return () => window.removeEventListener('auth:unauthorized', handleUnauthorized);
   }, []);
 
-  const login = async (email, password) => {
-    // Backend expects JSON with email and password
-    const data = await apiClient.post('/auth/login', { email, password });
+  const login = async (identifier, password) => {
+    const trimmedIdentifier = typeof identifier === 'string' ? identifier.trim() : '';
+    const data = await apiClient.post('/auth/login', {
+      identifier: trimmedIdentifier,
+      password,
+    });
     if (!data?.access_token) {
       throw new Error('Invalid login response from server.');
     }
